@@ -1,6 +1,7 @@
-# 梅花翻译（Plum Translate）
-
-在 Mac 本机运行的翻译和写作小工具。模型都在这台 Mac 上，校对模型在你自己的局域网里；文字和声音不会发到外网。
+<p align="center"><a href="icons/original-B/AppIcon-1024.png"><img src="icons/original-B/AppIcon-1024.png" width="144" alt="梅花翻译图标：水墨梅花，左上角一枚「译」字印章。点按看原图"></a></p>
+<h1 align="center">梅花翻译 · Plum Translate</h1>
+<p align="center">在 Mac 本机运行的翻译和写作小工具。模型都在这台 Mac 上，校对模型在你自己的局域网里；文字和声音不会发到外网。</p>
+<p align="center">图标：<a href="icons/original-B/AppIcon-1024.png">PNG 1024</a>　｜　<a href="icons/original-B/AppIcon.icns">ICNS</a>　｜　<a href="icons/original-B/icon_B.svg">SVG 原稿</a>　｜　<a href="icons/current-pixel-B/AppIcon-1024.png">备用：像素 96 格</a></p>
 
 ![文字翻译](docs/screenshots/text-translate.png)
 
