@@ -1,0 +1,21 @@
+#!/bin/zsh
+# 麦克风实时字幕（whisper.cpp + large-v3-turbo，全程本机）
+# 用法：zimu            自动识别语言
+#       zimu en         固定英文（练答辩/面试时更准）
+#       zimu zh         固定中文
+#       zimu en --save  同时把文字存到 ~/local-ai/transcripts/
+# 按 Ctrl+C 结束。第一次运行时，macOS 会请求麦克风权限，要点「允许」。
+MODEL="$HOME/models/whisper/ggml-large-v3-turbo-q5_0.bin"
+LANG_CODE=auto; SAVE=0
+for x in "$@"; do [[ $x == --save ]] && SAVE=1 || LANG_CODE=$x; done
+[[ -f $MODEL ]] || { echo "找不到模型：$MODEL"; exit 1; }
+
+args=(-m $MODEL -l $LANG_CODE -t 4 --step 800 --length 6000 --keep 200 -mt 64)
+if (( SAVE )); then
+  mkdir -p ~/local-ai/transcripts
+  out=~/local-ai/transcripts/字幕_$(date +%Y-%m-%d_%H%M).txt
+  args+=(-f $out)
+  echo "文字会保存到：$out"
+fi
+echo "正在加载模型，看到 [Start speaking] 后开始说话。Ctrl+C 结束。"
+exec /opt/homebrew/bin/whisper-stream $args 2>/dev/null

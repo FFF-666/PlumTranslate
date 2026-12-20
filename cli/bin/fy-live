@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""实时语音翻译：麦克风 → Whisper 转写（每说完一句）→ Hy-MT3 翻译 → 双语滚动显示。
+
+  fy-live              自动识别说的语言；中文译成英文，其他译成中文
+  fy-live -l en        固定识别英文（更准）
+  fy-live -t ja        指定译成日语
+  fy-live --save       双语记录存到 ~/local-ai/transcripts/
+按 Ctrl+C 结束。第一次运行时 macOS 会请求麦克风权限，要点「允许」。
+"""
+import argparse
+import datetime
+import os
+import queue
+import re
+import subprocess
+import sys
+import threading
+
+sys.path.insert(0, os.path.expanduser("~/local-ai/lib"))
+import hymt  # noqa: E402
+
+MODEL = os.path.expanduser("~/models/whisper/ggml-large-v3-turbo-q5_0.bin")
+SEG = re.compile(r"\[\d\d:\d\d:\d\d\.\d+ --> \d\d:\d\d:\d\d\.\d+\]\s*(.*)")
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+# Whisper 在静音时常编出来的句子
+JUNK = re.compile(
+    r"^[\[(（【].*[\])）】]$|^(谢谢观看|谢谢大家|请不吝点赞|字幕由|Thank you\.?|Thanks for watching!?|you)$",
+    re.I,
+)
+DIM, CYAN, RESET = "\033[2m", "\033[36m", "\033[0m"
+
+
+def main():
+    p = argparse.ArgumentParser(description="实时语音翻译")
+    p.add_argument("-l", "--lang", default="auto", help="说话语言：auto / en / zh ...")
+    p.add_argument("-t", "--to", help="目标语言代码，默认自动（中→英，其他→中）")
+    p.add_argument("--save", action="store_true", help="保存双语记录")
+    a = p.parse_args()
+
+    base, name = hymt.pick_backend()
+    log = None
+    if a.save:
+        d = os.path.expanduser("~/local-ai/transcripts")
+        os.makedirs(d, exist_ok=True)
+        path = os.path.join(d, f"同传_{datetime.datetime.now():%Y-%m-%d_%H%M}.md")
+        log = open(path, "a", encoding="utf-8")
+        print(f"双语记录保存到：{path}")
+
+    # --step 0 = 语音活动检测模式：说完一句（停顿）才出整句，适合送去翻译
+    cmd = ["/opt/homebrew/bin/whisper-stream", "-m", MODEL, "-l", a.lang, "-t", "4",
+           "--step", "0", "--length", "10000", "-vth", "0.6", "-mt", "128"]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            text=True, bufsize=1, encoding="utf-8", errors="ignore")
+    print(f"翻译：{name}。正在加载语音模型，看到提示后开始说话，每句话说完停顿一下。Ctrl+C 结束。\n")
+
+    q: queue.Queue = queue.Queue()
+
+    def worker():  # 翻译放在单独线程，转写不会被卡住
+        while True:
+            text = q.get()
+            if text is None:
+                return
+            target = a.to or hymt.auto_target(text)
+            try:
+                tr = hymt.translate(text, target, base)
+            except Exception as e:  # noqa: BLE001
+                tr = f"（翻译失败：{e}）"
+            print(f"{DIM}{text}{RESET}\n{CYAN}{tr}{RESET}\n", flush=True)
+            if log:
+                log.write(f"- {text}\n  - {tr}\n")
+                log.flush()
+
+    t = threading.Thread(target=worker, daemon=True)
+    t.start()
+    try:
+        in_block = False  # VAD 模式下每句包在 "### Transcription N START/END" 之间
+        for raw in proc.stdout:
+            line = ANSI.sub("", raw).strip()
+            if "Start speaking" in line:
+                print("（可以开始说话了）\n", flush=True)
+                continue
+            if line.startswith("### Transcription"):
+                in_block = "START" in line
+                continue
+            m = SEG.match(line)
+            if m:
+                text = m.group(1).strip()
+            elif in_block:
+                text = line  # 有的版本不带时间戳
+            else:
+                continue
+            if text and not JUNK.match(text):
+                q.put(text)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        proc.terminate()
+        q.put(None)
+        t.join(timeout=30)
+        if log:
+            log.close()
+
+
+if __name__ == "__main__":
+    main()

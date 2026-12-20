@@ -1,0 +1,9 @@
+# models are downloaded by deploy/setup.sh, never committed
+*.gguf
+*.bin
+build/
+__pycache__/
+*.pyc
+.DS_Store
+transcripts/
+*.svg.png

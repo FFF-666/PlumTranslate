@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""文字翻译（全程不出本机/局域网）。
+
+  fy "要翻译的文字"          中文→英文，其他→中文（自动判断）
+  fy -t ja "Hello"           指定目标语言：zh en ja ko fr de es ru ...
+  pbpaste | fy               从管道读
+  fy -c                      翻译剪贴板，并把译文放回剪贴板
+  FY_BACKEND=local fy ...    强制用本机（mini 只用 FY_MINI 指定的局域网机器，默认 auto）
+"""
+import argparse
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.expanduser("~/local-ai/lib"))
+import hymt  # noqa: E402
+
+UTF8 = {**os.environ, "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8"}  # pbcopy/pbpaste 需要它才不乱码
+
+
+def main():
+    p = argparse.ArgumentParser(description="Hy-MT3 本地翻译")
+    p.add_argument("text", nargs="*", help="要翻译的文字；不填则读管道")
+    p.add_argument("-t", "--to", help="目标语言代码，默认自动（中→英，其他→中）")
+    p.add_argument("-c", "--clipboard", action="store_true", help="翻译剪贴板并写回剪贴板")
+    a = p.parse_args()
+
+    if a.clipboard:
+        text = subprocess.run(["pbpaste"], capture_output=True, text=True, env=UTF8).stdout
+    elif a.text:
+        text = " ".join(a.text)
+    elif not sys.stdin.isatty():
+        text = sys.stdin.read()
+    else:
+        p.print_help()
+        return
+    if not text.strip():
+        sys.exit("没有要翻译的内容")
+
+    target = a.to or hymt.auto_target(text)
+    base, name = hymt.pick_backend()
+    print(f"（{name} → {hymt.LANGS.get(target, (target,))[0]}）", file=sys.stderr)
+
+    out = []
+    parts = list(hymt.chunks(text))
+    for i, part in enumerate(parts):
+        for piece in hymt.translate_stream(part, target, base):
+            out.append(piece)
+            sys.stdout.write(piece)
+            sys.stdout.flush()
+        if i < len(parts) - 1:
+            out.append("\n\n")
+            sys.stdout.write("\n\n")
+    sys.stdout.write("\n")
+    sys.stdout.flush()
+
+    if a.clipboard:
+        subprocess.run(["pbcopy"], input="".join(out).strip(), text=True, env=UTF8)
+        print("（译文已复制到剪贴板）", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print()

@@ -1,0 +1,68 @@
+#!/bin/zsh
+# 本机翻译服务（Hy-MT3-7B Q4_K_M，llama-server，只监听本机 127.0.0.1:8081）
+# 用法：mt start | stop | restart | status | log [行数]
+# 空闲 15 分钟（没有 fy / fy-live 调用）后自动关闭，释放约 5GB 内存；下次 fy 会自动再启动。
+DIR="$HOME/models/hy-mt3"
+MODEL="$DIR/Hy-MT3-7B-Q4_K_M.gguf"
+PORT=8081
+PIDFILE="$DIR/server.pid"
+WDFILE="$DIR/watchdog.pid"
+STAMP="$DIR/last_used"          # fy 每次调用都会更新它的修改时间
+LOG="$DIR/logs/server.log"
+BIN=/opt/homebrew/bin/llama-server
+IDLE=${MT_IDLE_SECONDS:-900}
+
+running() { [[ -f $PIDFILE ]] && kill -0 $(<$PIDFILE) 2>/dev/null }
+healthy() { curl -s -m 1 http://127.0.0.1:$PORT/health | grep -q '"ok"' }
+
+case ${1:-status} in
+  start)
+    if running; then touch $STAMP; echo "已在运行（pid $(<$PIDFILE)）"; exit 0; fi
+    [[ -f $MODEL ]] || { echo "找不到模型：$MODEL"; exit 1; }
+    mkdir -p ${LOG:h}
+    nohup $BIN -m $MODEL --alias hy-mt3-7b-q4 \
+      --host 127.0.0.1 --port $PORT \
+      -ngl 99 -c 4096 -np 1 -fa on --jinja \
+      --temp 0.7 --top-p 0.6 --top-k 20 --repeat-penalty 1.05 \
+      >>$LOG 2>&1 &
+    pid=$!
+    echo $pid >$PIDFILE
+    touch $STAMP
+    # 看门狗：每 30 秒看一次，超过 IDLE 秒没人用就关掉服务；服务没了它也退出
+    [[ -f $WDFILE ]] && kill $(<$WDFILE) 2>/dev/null
+    nohup zsh -c "
+      while kill -0 $pid 2>/dev/null; do
+        sleep 30
+        idle=\$(( \$(date +%s) - \$(stat -f %m '$STAMP' 2>/dev/null || echo 0) ))
+        if (( idle > $IDLE )); then
+          kill $pid 2>/dev/null
+          [[ \$(cat '$PIDFILE' 2>/dev/null) == $pid ]] && rm -f '$PIDFILE'
+          echo \"[mt] 空闲 \$idle 秒，已自动关闭\" >> '$LOG'
+          break
+        fi
+      done
+      rm -f '$WDFILE'" >/dev/null 2>&1 &
+    echo $! >$WDFILE
+    printf "启动中"
+    for i in {1..120}; do
+      healthy && { echo " 就绪：http://127.0.0.1:$PORT（pid $pid）"; exit 0; }
+      running || { echo " 启动失败，看日志：mt log"; exit 1; }
+      printf "."; sleep 1
+    done
+    echo " 120 秒内没就绪，看日志：mt log"; exit 1 ;;
+  stop)
+    [[ -f $WDFILE ]] && { kill $(<$WDFILE) 2>/dev/null; rm -f $WDFILE; }
+    if running; then kill $(<$PIDFILE); rm -f $PIDFILE; echo "已停止"; else rm -f $PIDFILE; echo "没在运行"; fi ;;
+  restart) $0 stop; sleep 1; $0 start ;;
+  status)
+    if running; then
+      idle=$(( $(date +%s) - $(stat -f %m $STAMP 2>/dev/null || echo 0) ))
+      echo "本机：运行中 pid $(<$PIDFILE)，$(healthy && echo 就绪 || echo 加载中)；已空闲 $((idle/60)) 分钟，满 $((IDLE/60)) 分钟自动关闭"
+    else echo "本机：未运行（fy 会自动启动，也可以 mt start）"; fi
+    echo "系统可用内存：$(memory_pressure | awk -F': ' '/free percentage/{print $2}')"
+    if [[ -n $FY_MINI ]]; then
+      if curl -s -m 0.8 $FY_MINI/health | grep -q '"ok"'; then echo "局域网（FY_MINI）：可用（$FY_MINI）"; else echo "局域网（FY_MINI）：连不上（$FY_MINI）"; fi
+    fi ;;
+  log) tail -n ${2:-40} $LOG ;;
+  *) echo "用法：mt start | stop | restart | status | log [行数]"; exit 1 ;;
+esac
