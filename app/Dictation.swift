@@ -3,7 +3,9 @@
 // translation, all on this Mac. Each finished sentence is pasted into the front app.
 import AppKit
 import ApplicationServices
+import AVFoundation
 import Carbon.HIToolbox
+import Security
 import SwiftUI
 
 // MARK: - Global hot key (Carbon: needs no extra permission)
@@ -42,6 +44,19 @@ enum Inserter {
     static func trusted(ask: Bool = false) -> Bool {
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         return AXIsProcessTrustedWithOptions([key: ask] as CFDictionary)
+    }
+
+    /// True when the running app is ad-hoc signed (its cdhash changes on every rebuild).
+    static var isAdHocSigned: Bool {
+        var code: SecCode?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return false }
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return false }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let dict = info as? [String: Any],
+              let rawFlags = dict[kSecCodeInfoFlags as String] as? UInt32 else { return false }
+        return (rawFlags & SecCodeSignatureFlags.adhoc.rawValue) != 0
     }
 
     static func openAccessibilitySettings() {
@@ -235,7 +250,11 @@ final class Dictation: ObservableObject {
         // Running from here on, so a stop while the microphone prompt or the model load is pending
         // cancels the start instead of being ignored (it used to start listening afterwards anyway).
         running = true
-        status = "请在弹窗里允许使用麦克风"
+        if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+            status = "请在弹窗里允许使用麦克风"
+        } else {
+            status = "正在启动语音输入…"
+        }
         withMicrophone({ Task { await Dictation.shared.begin() } },
                        denied: { Dictation.shared.running = false; Dictation.shared.status = $0 })
     }

@@ -21,9 +21,10 @@ SIGN_ID=${SIGN_ID:-"Plum Translate Local Signing"}
 if security find-identity -p codesigning 2>/dev/null | grep -q "\"$SIGN_ID\""; then
   codesign --force --sign "$SIGN_ID" "$APP"
 else
-  echo "note: signing identity \"$SIGN_ID\" not found, using ad-hoc (Accessibility must be re-granted after each build)"
+  echo "warning: signing identity \"$SIGN_ID\" not found, using ad-hoc (run ./deploy/signing-cert.sh once so Accessibility survives rebuilds)" >&2
   codesign --force --sign - "$APP"
 fi
+codesign --verify --deep --strict "$APP"
 if [ "${NO_INSTALL:-0}" = "1" ]; then
   echo "built: $APP"
   exit 0

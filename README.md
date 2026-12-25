@@ -1,7 +1,7 @@
 <p align="center"><a href="icons/original-B/AppIcon-1024.png"><img src="icons/original-B/AppIcon-1024.png" width="144" alt="梅花转译图标：水墨梅花，左上角一枚「译」字印章。点按看原图"></a></p>
 <h1 align="center">梅花转译 · Plum Translate</h1>
 <p align="center"><b>开口就写：光标在哪，话就写到哪。</b><br>Mac 上任何能打字的地方，都能用语音转文字。Pages、Word、浏览器、聊天软件都行；本机识别、本机翻译，不上传。</p>
-<p align="center">macOS 2.5.0 + Windows 2.5.0 正式发布（语音输入优先 · 本机离线）</p>
+<p align="center">macOS 2.5.1 + Windows 2.5.0 正式发布（语音输入优先 · 本机离线）</p>
 <p align="center">图标：<a href="icons/original-B/AppIcon-1024.png">PNG 1024</a>　｜　<a href="icons/original-B/AppIcon.icns">ICNS</a>　｜　<a href="icons/original-B/icon_B.svg">SVG 原稿</a>　｜　<a href="icons/current-pixel-B/AppIcon-1024.png">备用：像素 96 格</a></p>
 
 ![语音输入：默认首页](docs/screenshots/voice-input.png)
@@ -36,8 +36,8 @@
 - [命令行工具](#命令行工具) · [测试](#测试) · [仓库结构](#仓库结构) · [已知问题](#已知问题) · [许可证](#许可证)
 
 <p align="center">
-  <a href="https://github.com/FFF-666/PlumTranslate/releases/tag/v2.5.0"><b>下载 macOS 安装包 (.pkg)</b></a>　｜　
-  <a href="https://github.com/FFF-666/PlumTranslate/releases/tag/v2.5.0"><b>下载 Windows 安装包 (.exe / .zip)</b></a>　｜　
+  <a href="https://github.com/FFF-666/PlumTranslate/releases/tag/v2.5.1"><b>下载 macOS 安装包 (.pkg)</b></a>　｜　
+  <a href="https://github.com/FFF-666/PlumTranslate/releases/tag/v2.5.1"><b>下载 Windows 安装包 (.exe / .zip)</b></a>　｜　
   <a href="#安装与版本选择">安装命令</a>　｜　
   <a href="docs/本地模型部署与封装.md">模型部署说明</a>
 </p>
@@ -48,7 +48,7 @@
 
 | 你的设备 / 系统 | 应该下载 | 说明 |
 |---|---|---|
-| **Mac（M1 / M2 / M3 / M4，Apple Silicon，macOS 13+）** | `PlumTranslate-2.5.0.pkg` | 原生 SwiftUI 应用；装好首次打开可检查权限并按需下载模型 |
+| **Mac（M1 / M2 / M3 / M4，Apple Silicon，macOS 13+）** | `PlumTranslate-2.5.1.pkg` | 原生 SwiftUI 应用；修复 OpenSSL 4 本地签名脚本与旧签名残留权限提示 |
 | **Mac（Intel x86_64）** | 暂不支持预编译包 | Qwen3-ASR / Hy-MT3 依赖 Apple Silicon 统一内存与 Metal 加速 |
 | **Windows 10 / 11（64 位，x64）· 推荐安装版** | `PlumTranslate-2.5.0-windows-x64-setup.exe` | 安装到用户目录，带开始菜单/桌面快捷方式和卸载程序（无需管理员权限） |
 | **Windows 10 / 11（64 位，x64）· 便携版** | `PlumTranslate-2.5.0-windows-x64.zip` | 解压即用，双击 `PlumTranslate.exe`；首次运行可自定义模型存放盘符（如 `D:\models`） |
@@ -58,19 +58,21 @@
 
 ### 方式一：下载安装包（推荐）
 
-前往 [PlumTranslate Releases v2.5.0](https://github.com/FFF-666/PlumTranslate/releases/tag/v2.5.0) 下载对应安装包，并用下列命令校验 SHA-256：
+前往 [PlumTranslate Releases v2.5.1](https://github.com/FFF-666/PlumTranslate/releases/tag/v2.5.1) 下载对应安装包，并用下列命令校验 SHA-256：
 
 **macOS（Apple Silicon）：**
 ```bash
-curl -LO https://github.com/FFF-666/PlumTranslate/releases/download/v2.5.0/PlumTranslate-2.5.0.pkg
-curl -LO https://github.com/FFF-666/PlumTranslate/releases/download/v2.5.0/PlumTranslate-2.5.0.pkg.sha256
-shasum -a 256 -c PlumTranslate-2.5.0.pkg.sha256
-# 双击 PlumTranslate-2.5.0.pkg 安装（未公证时右键「打开」或在「隐私与安全性」中放行）
+curl -LO https://github.com/FFF-666/PlumTranslate/releases/download/v2.5.1/PlumTranslate-2.5.1.pkg
+curl -LO https://github.com/FFF-666/PlumTranslate/releases/download/v2.5.1/PlumTranslate-2.5.1.pkg.sha256
+shasum -a 256 -c PlumTranslate-2.5.1.pkg.sha256
+# 双击 PlumTranslate-2.5.1.pkg 安装（未公证时右键「打开」或在「隐私与安全性」中放行）
+# 若系统设置里「辅助功能」开关已开但仍显示「待授权」（旧签名残留），在软件内点「重置旧记录」或运行：
+# tccutil reset Accessibility local.plum.translate
 ```
 
 **Windows 10 / 11（PowerShell）：**
 ```powershell
-Invoke-WebRequest -Uri "https://github.com/FFF-666/PlumTranslate/releases/download/v2.5.0/PlumTranslate-2.5.0-windows-x64-setup.exe" -OutFile "PlumTranslate-2.5.0-windows-x64-setup.exe"
+Invoke-WebRequest -Uri "https://github.com/FFF-666/PlumTranslate/releases/download/v2.5.1/PlumTranslate-2.5.0-windows-x64-setup.exe" -OutFile "PlumTranslate-2.5.0-windows-x64-setup.exe"
 Get-FileHash -Algorithm SHA256 .\PlumTranslate-2.5.0-windows-x64-setup.exe
 # 与 Release 中的 SHA256SUMS.txt 核对一致后双击运行（也可解压 .zip 便携版直接运行 PlumTranslate.exe）
 ```

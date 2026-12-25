@@ -12,6 +12,8 @@ final class PermissionState: ObservableObject {
     @Published var accessibility = false
     @Published var microphone: AVAuthorizationStatus = .notDetermined
     @Published var note = ""
+    @Published var resetting = false
+    let isAdHoc = Inserter.isAdHocSigned
 
     private var timer: Timer?
 
@@ -55,7 +57,11 @@ final class PermissionState: ObservableObject {
         accessibility = ok
         if !ok {
             Inserter.openAccessibilitySettings()
-            note = "如果列表里没有「梅花转译」，点「在访达中显示」并拖进辅助功能列表；旧版「梅花翻译」条目可以删掉。"
+            if isAdHoc {
+                note = "如果系统设置里「梅花转译」已是开启状态却仍显示待授权，通常是旧签名残留（临时签名每次编译都会变）。请点「重置旧记录」后重新允许；自行编译可先运行 ./deploy/signing-cert.sh。"
+            } else {
+                note = "如果系统设置里「梅花转译」已是开启状态却仍显示待授权，通常是旧版本签名残留。请点「重置旧记录」，再重新打开一次开关即可（后续用同一证书编译无需再开）。"
+            }
         }
     }
 
@@ -87,20 +93,38 @@ final class PermissionState: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
     }
 
-    /// Clear stale TCC entries for `local.plum.translate` (common after renaming 梅花翻译 → 梅花转译 or rebuilding ad-hoc).
+    /// Clear stale TCC entries for `local.plum.translate` (common after renaming 梅花翻译 → 梅花转译 or changing signature).
     func resetAccessibilityTCC() {
+        guard !resetting else { return }
+        resetting = true
+        note = "正在清理旧的辅助功能记录…"
         Task.detached {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
             p.arguments = ["reset", "Accessibility", "local.plum.translate"]
-            try? p.run()
+            let pipe = Pipe()
+            p.standardOutput = pipe
+            p.standardError = pipe
+            do {
+                try p.run()
+            } catch {
+                await MainActor.run {
+                    let s = PermissionState.shared
+                    s.resetting = false
+                    s.note = "无法调用 tccutil：\(error.localizedDescription)，请在系统设置中用「−」删除旧条目再重新添加。"
+                }
+                return
+            }
+            _ = pipe.fileHandleForReading.readDataToEndOfFile()
             p.waitUntilExit()
             let code = p.terminationStatus
+            try? await Task.sleep(nanoseconds: 400_000_000)
             await MainActor.run {
                 let s = PermissionState.shared
+                s.resetting = false
                 s.refresh()
                 if code == 0 {
-                    s.note = "已清理旧的辅助功能记录，正在重新请求授权…"
+                    s.note = "已清理旧的辅助功能记录，请在系统设置中重新打开「梅花转译」（若列表仍有旧项无效，先点「−」删除再拖入本应用）。"
                     _ = Inserter.trusted(ask: true)
                     Inserter.openAccessibilitySettings()
                 } else {
@@ -276,7 +300,7 @@ struct SidebarView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
                     Text("梅花转译").font(.system(size: 16, weight: .bold))
-                    Text("2.5")
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.5.1")
                         .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                         .foregroundStyle(plum)
                         .padding(.horizontal, 5)
@@ -534,9 +558,10 @@ struct DictationPane: View {
                 Button("在访达中显示") { perms.revealAppInFinder() }
                     .controlSize(.small)
                     .help("如果系统设置里没有自动出现，可将梅花转译.app 拖入列表")
-                Button("重置旧记录") { perms.resetAccessibilityTCC() }
+                Button(perms.resetting ? "重置中…" : "重置旧记录") { perms.resetAccessibilityTCC() }
                     .controlSize(.small)
-                    .help("改名或重新编译导致授权失效时，清除旧记录后重新请求")
+                    .disabled(perms.resetting)
+                    .help("改名或更换签名导致开关已开但仍失效时，清除旧记录后重新请求")
             }
 
             Divider().opacity(0.45)

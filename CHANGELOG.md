@@ -1,5 +1,10 @@
 # 版本记录
 
+## 2.5.1 — 2026-12-25 · macOS 权限与 OpenSSL 4 签名修复
+- 修复 `deploy/signing-cert.sh` 在 OpenSSL 4.x（如 Homebrew OpenSSL 4.1.1）下漏传 `-legacy` 导致生成的 `.p12` 无法导入钥匙串的问题（改为直接检测 `openssl pkcs12 -help` 是否支持 `-legacy`）
+- 优化 macOS 辅助功能权限诊断：自动识别当前 App 是否为临时（ad-hoc）签名，当系统设置里开关已开但仍显示「待授权」（常见于旧证书/旧签名残留的 TCC `csreq` 不匹配）时给出明确提示；`重置旧记录` 增加防连点与等待后再重新请求
+- `app/build.sh` 在签名后执行 `codesign --verify --deep --strict`，缺少本地签名证书时输出更醒目提示；侧栏版本号改为读取 `Info.plist`；`Dictation.start()` 仅在麦克风权限为 `.notDetermined` 时提示弹窗
+
 ## 2.5.0 — 2026-12-25 · 语音输入优先 + 界面重设计 + 权限检测 + Windows 版
 - 更名：梅花翻译 → 梅花转译。App 名、窗口标题、提示文字、LICENSE、README 一起改；bundle id（`local.plum.translate`）和 `~/Library` 下的路径不变
 - **macOS 界面全面重做**：原生半透明侧栏、分层深/浅色主题、统一字体与卡片间距、2×2 偏好设置网格、两行式文档校对连接栏、统一模型大小展示（4.8 / 8.1 GB / 547 MB）
