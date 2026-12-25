@@ -546,7 +546,7 @@ final class Speech: ObservableObject {
         }
         // Compile the GPU graph for each window size now, so the first sentences are not slow.
         let silence = [Float](repeating: 0, count: 16000)
-        for ctx in Speech.buckets.prefix(3) { _ = try? await transcribe(silence, language: "en", ctx: ctx) }
+        for ctx in Speech.buckets.prefix(3) { _ = try? await transcribe(silence, language: "zh", ctx: ctx) }
         ready = true
         return nil
     }

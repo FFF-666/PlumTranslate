@@ -203,12 +203,12 @@ final class Dictation: ObservableObject {
     }
 
     @Published var running = false
-    @Published var status = "点麦克风或按 ⌃⌥D 开始，说完一句稍停一下就会输入" { didSet { debugLog("dictation: \(status)") } }
+    @Published var status = "点左侧麦克风（⌃⌥D）直接说话" { didSet { debugLog("dictation: \(status)") } }
     @Published var level: Float = 0
     @Published var recent: [String] = []
     @Published var targetApp = ""
     @Published var translating = false
-    @AppStorage("dictLanguage") var language = "auto"
+    @AppStorage("dictLanguage") var language = "zh"
     @AppStorage("dictOutput") var output = Output.original.rawValue
     @AppStorage("dictSimplified") var simplified = true
     @AppStorage("dictDevice") var device = -1
@@ -221,16 +221,28 @@ final class Dictation: ObservableObject {
     private var busy = false
     private var lastWasLatin = false
     private var levelTick = Date.distantPast
+    private var lastTargetPID: pid_t?
 
     init() {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
                                                           object: nil, queue: .main) { n in
             guard let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                   app != NSRunningApplication.current else { return }
+            let bid = app.bundleIdentifier ?? ""
+            if bid == "com.apple.SecurityAgent" || bid == "com.apple.coreautha"
+                || bid == "com.apple.LocalAuthentication.UIAgent" || bid == "com.apple.loginwindow"
+                || bid == "com.apple.UserNotificationCenter" || bid == "com.apple.ScreenSaver.Engine" {
+                return
+            }
             let name = app.localizedName ?? ""
-            Task { @MainActor in Dictation.shared.targetApp = name }
+            let pid = app.processIdentifier
+            Task { @MainActor in
+                Dictation.shared.lastTargetPID = pid
+                Dictation.shared.targetApp = name
+            }
         }
         if let app = NSWorkspace.shared.frontmostApplication, app != NSRunningApplication.current {
+            lastTargetPID = app.processIdentifier
             targetApp = app.localizedName ?? ""
         }
     }
@@ -350,10 +362,19 @@ final class Dictation: ObservableObject {
         // English sentences after one another need a space; Chinese ones do not.
         if lastWasLatin, let f = t.unicodeScalars.first, !isCJK(f) { t = " " + t }
         debugLog("dictation: typing \(t.count) chars")  // length only, never the words
+        // If focus is still inside 梅花转译, hand focus back to the last target app so text pastes directly.
+        if Inserter.frontIsUs, let pid = lastTargetPID,
+           let target = NSRunningApplication(processIdentifier: pid), !target.isTerminated {
+            target.activate(options: [])
+            for _ in 0..<10 {
+                try? await Task.sleep(nanoseconds: 25_000_000)
+                if !Inserter.frontIsUs { break }
+            }
+        }
         if await Inserter.paste(t) {
             lastWasLatin = t.unicodeScalars.last.map { !isCJK($0) } ?? false
             remember(text)
-            status = running ? "已输入，继续说…" : "已停止"
+            status = running ? "已输入到「\(targetApp)」，继续说…" : "已停止"
         } else if Inserter.frontIsUs {
             remember(text)
             status = "没有输入：请先点一下要输入的文档（文字已记在下面，可复制）"
@@ -387,11 +408,11 @@ final class FloatingPanel: NSPanel {
 }
 
 @MainActor
-final class DictationPanel: NSObject {
+final class DictationPanel: NSObject, ObservableObject {
     static let shared = DictationPanel()
     private var panel: FloatingPanel?
 
-    var isVisible: Bool { panel?.isVisible ?? false }
+    @Published private(set) var isVisible = false
 
     func toggle() { isVisible ? hide() : show() }
 
@@ -421,6 +442,7 @@ final class DictationPanel: NSObject {
         }
         keepOnScreen()
         panel?.orderFrontRegardless()
+        isVisible = true
         UserDefaults.standard.set(true, forKey: "openDictationPanel")
     }
 
@@ -437,6 +459,7 @@ final class DictationPanel: NSObject {
     func hide() {
         Dictation.shared.stop()
         panel?.orderOut(nil)
+        isVisible = false
         UserDefaults.standard.set(false, forKey: "openDictationPanel")
         if !NSApp.windows.contains(where: { $0.isVisible && $0 !== panel }) { NSApp.terminate(nil) }
     }

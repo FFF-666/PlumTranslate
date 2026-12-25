@@ -34,12 +34,15 @@ final class PermissionState: ObservableObject {
     func refresh() {
         accessibility = Inserter.trusted(ask: false)
         microphone = AVCaptureDevice.authorizationStatus(for: .audio)
-        if allReady { note = "" }
+        if allReady {
+            note = ""
+            stopPolling()
+        }
     }
 
     func startPolling() {
         refresh()
-        guard timer == nil else { return }
+        guard !allReady, timer == nil else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
             Task { @MainActor in PermissionState.shared.refresh() }
         }
@@ -199,7 +202,7 @@ struct ContentView: View {
         .onAppear { perms.startPolling() }
         .onDisappear { perms.stopPolling() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            perms.refresh()
+            perms.startPolling()
         }
     }
 }
@@ -207,6 +210,7 @@ struct ContentView: View {
 @MainActor
 struct MainView: View {
     @Binding var tab: AppTab
+    @ObservedObject var panel = DictationPanel.shared
     @State private var targetID = "auto"
 
     var body: some View {
@@ -252,7 +256,7 @@ struct MainView: View {
                 .onChange(of: targetID) { Live.shared.setTarget($0) }
             }
             Button { DictationPanel.shared.toggle() } label: {
-                Label("悬浮小条", systemImage: "macwindow.on.rectangle")
+                Label(panel.isVisible ? "收起悬浮小条" : "悬浮小条", systemImage: "macwindow.on.rectangle")
                     .font(.system(size: 12, weight: .medium))
             }
             .buttonStyle(.bordered)
@@ -432,6 +436,7 @@ struct SidebarView: View {
 @MainActor
 struct DictationPane: View {
     @ObservedObject var d = Dictation.shared
+    @ObservedObject var panel = DictationPanel.shared
     @ObservedObject var perms = PermissionState.shared
     @AppStorage("asrEngine") private var asr = ASRChoice.auto.rawValue
     @State private var copied = false
@@ -486,8 +491,10 @@ struct DictationPane: View {
                     }
                 }
                 Text(d.running
-                     ? "说完一句稍停一下，文字会直接落在当前光标处。"
-                     : "把光标放进 Pages、Word、浏览器或聊天框，说完一句自动写入。")
+                     ? "说完一句稍停一下，文字会直接落在光标处。"
+                     : (panel.isVisible
+                        ? "悬浮小条已在右上角：切到目标应用点一下输入框，再点小条麦克风即可直接说话。"
+                        : "把光标放进 Pages、Word、浏览器或聊天框，按 ⌃⌥D 或点开始说话，文字直接输入到光标处。"))
                     .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -509,9 +516,18 @@ struct DictationPane: View {
                 .tint(plum)
                 .controlSize(.large)
 
-                HStack(spacing: 5) {
-                    KeyCap(text: "⌃⌥D")
-                    Text("全局开关").font(.system(size: 10.5)).foregroundStyle(.tertiary)
+                HStack(spacing: 8) {
+                    Button { panel.toggle() } label: {
+                        Text(panel.isVisible ? "收起悬浮小条" : "悬浮小条")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    HStack(spacing: 4) {
+                        KeyCap(text: "⌃⌥D")
+                        Text("全局开关").font(.system(size: 10)).foregroundStyle(.tertiary)
+                    }
                 }
             }
         }
