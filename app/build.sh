@@ -1,15 +1,18 @@
 #!/bin/sh
-# Build 梅花翻译.app from main.swift and install it into /Applications (or ~/Applications).
+# Build 梅花转译.app from the Swift sources and install it into /Applications (or ~/Applications).
 #   ./build.sh                                            default icon (vector B)
 #   ICON=../icons/current-pixel-B/AppIcon.icns ./build.sh  96-grid pixel B icon
+#   NO_INSTALL=1 ./build.sh                               只有 build/ 里的 .app，不装进「应用程序」
 set -e
 cd "$(dirname "$0")"
 ICON=${ICON:-AppIcon.icns}
-DEST=/Applications
+DEST=${DEST:-/Applications}
 [ -w "$DEST" ] || { DEST="$HOME/Applications"; mkdir -p "$DEST"; }
-APP="build/梅花翻译.app"
+APP="build/梅花转译.app"
 rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-xcrun swiftc -O -parse-as-library -target arm64-apple-macos13 main.swift Dictation.swift Proofread.swift -o "$APP/Contents/MacOS/PlumTranslate"
+xcrun swiftc -O -parse-as-library -target arm64-apple-macos13 \
+  main.swift Dictation.swift Proofread.swift Design.swift ModelSetup.swift Views.swift \
+  -o "$APP/Contents/MacOS/PlumTranslate"
 cp Info.plist "$APP/Contents/Info.plist"
 cp "$ICON" "$APP/Contents/Resources/AppIcon.icns"
 # A fixed local identity keeps the Accessibility grant across rebuilds (ad-hoc changes every build).
@@ -21,8 +24,12 @@ else
   echo "note: signing identity \"$SIGN_ID\" not found, using ad-hoc (Accessibility must be re-granted after each build)"
   codesign --force --sign - "$APP"
 fi
-rm -rf "$DEST/梅花翻译.app" && cp -R "$APP" "$DEST/"
-touch "$DEST/梅花翻译.app"
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST/梅花翻译.app" 2>/dev/null || true
+if [ "${NO_INSTALL:-0}" = "1" ]; then
+  echo "built: $APP"
+  exit 0
+fi
+rm -rf "$DEST/梅花转译.app" "$DEST/梅花翻译.app" && cp -R "$APP" "$DEST/"
+touch "$DEST/梅花转译.app"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST/梅花转译.app" 2>/dev/null || true
 rm -rf build
-echo "installed: $DEST/梅花翻译.app"
+echo "installed: $DEST/梅花转译.app"

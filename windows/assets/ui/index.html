@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>梅花转译 · Plum Translate</title>
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <div id="pill-root" class="pill hidden">
+    <button id="pill-mic" class="pill-mic" title="开始 / 停止语音输入 (Ctrl+Alt+D)">🎤</button>
+    <div class="pill-info">
+      <div id="pill-target" class="pill-target">语音输入</div>
+      <div id="pill-status" class="pill-status">准备就绪</div>
+    </div>
+    <button id="pill-open" class="btn-ghost" title="打开主窗口">主界面</button>
+  </div>
+
+  <div id="app-root" class="shell hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="icon.png" class="brand-icon" alt="梅花转译" />
+        <div>
+          <div class="brand-row">
+            <span class="brand-title">梅花转译</span>
+            <span class="ver-badge">2.5</span>
+          </div>
+          <div class="brand-sub">PLUM TRANSLATE · WIN</div>
+        </div>
+      </div>
+
+      <nav class="nav" id="nav"></nav>
+
+      <div class="sidebar-spacer"></div>
+
+      <div class="status-card">
+        <div class="status-row">
+          <span class="dot" id="dot-speech"></span>
+          <span class="status-k">语音识别</span>
+          <span class="status-v" id="val-speech">按需加载</span>
+        </div>
+        <div class="status-row">
+          <span class="dot" id="dot-mt"></span>
+          <span class="status-k">翻译模型</span>
+          <span class="status-v" id="val-mt">按需加载</span>
+        </div>
+        <div class="sep"></div>
+        <div class="status-row">
+          <span class="dot green"></span>
+          <span class="status-k">可用内存</span>
+          <span class="status-v" id="val-ram">—</span>
+        </div>
+      </div>
+
+      <div class="privacy-note">🔒 音频与译文仅在本机处理</div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">语音输入</h1>
+          <p id="page-lead" class="lead"></p>
+        </div>
+        <div class="topbar-actions">
+          <select id="global-target" class="select hidden"></select>
+          <button id="btn-open-pill" class="btn">悬浮小条</button>
+        </div>
+      </header>
+
+      <section class="content" id="content">
+        <!-- 语音输入 -->
+        <div id="pane-dictation" class="pane">
+          <div class="hero card">
+            <button id="dict-mic-btn" class="mic-circle" aria-label="开始语音输入">
+              <span class="mic-ring" id="dict-ring"></span>
+              <span class="mic-glyph" id="dict-glyph">🎙</span>
+            </button>
+            <div class="hero-copy">
+              <div class="hero-head">
+                <h2 id="dict-headline">开口就写</h2>
+                <span class="pill-badge" id="dict-target-badge">跨应用输入</span>
+              </div>
+              <p id="dict-desc" class="muted">把光标放进 Word、记事本、浏览器或聊天框，说完一句自动写入。</p>
+              <div id="dict-status" class="status-line">点麦克风或按 Ctrl+Alt+D 开始</div>
+            </div>
+            <div class="hero-cta">
+              <button id="dict-toggle-btn" class="btn primary lg">开始说话</button>
+              <div class="shortcut-row"><kbd>Ctrl+Alt+D</kbd><span>全局开关</span></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>偏好设置</h3>
+              <span class="hint">修改自动保存</span>
+            </div>
+            <div class="grid-2">
+              <label class="field"><span>说的语言</span>
+                <select id="set-lang" class="select">
+                  <option value="auto">自动识别</option>
+                  <option value="zh">中文</option>
+                  <option value="en">英文</option>
+                </select>
+              </label>
+              <label class="field"><span>输出内容</span>
+                <select id="set-output" class="select">
+                  <option value="original">原话</option>
+                  <option value="toEnglish">译成英文</option>
+                  <option value="toChinese">译成中文</option>
+                </select>
+              </label>
+              <label class="field"><span>停顿多久算一句</span>
+                <select id="set-silence" class="select">
+                  <option value="0.25">0.25 秒</option>
+                  <option value="0.3">0.3 秒</option>
+                  <option value="0.35">0.35 秒</option>
+                  <option value="0.45">0.45 秒（推荐）</option>
+                  <option value="0.6">0.6 秒</option>
+                  <option value="0.8">0.8 秒</option>
+                  <option value="1">1 秒</option>
+                  <option value="1.5">1.5 秒</option>
+                </select>
+              </label>
+              <label class="field"><span>语音识别引擎</span>
+                <select id="set-asr" class="select">
+                  <option value="auto">自动（优先 Qwen3-ASR）</option>
+                  <option value="qwen">Qwen3-ASR（中文更准）</option>
+                  <option value="whisper">Whisper（更省内存）</option>
+                </select>
+              </label>
+            </div>
+            <div class="sep"></div>
+            <div class="row-between wrap">
+              <label class="switch-label">
+                <input type="checkbox" id="set-simp" />
+                <span>中文自动转简体</span>
+              </label>
+              <div class="chips">
+                <span class="hint">语音命令</span>
+                <span class="chip">换行 <kbd>⇧↩</kbd></span>
+                <span class="chip">另起一段 <kbd>↩</kbd></span>
+                <span class="chip">撤销 <kbd>Ctrl+Z</kbd></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>最近记录</h3>
+                <span class="hint">即使目标窗口失焦也会保留</span>
+              </div>
+              <div class="btn-group">
+                <button id="dict-copy-btn" class="btn sm">复制全部</button>
+                <button id="dict-clear-btn" class="btn sm">清空</button>
+              </div>
+            </div>
+            <div id="dict-recent" class="recent-list empty">尚未开始语音输入。按 Ctrl+Alt+D 或点击「开始说话」。</div>
+          </div>
+        </div>
+
+        <!-- 实时语音 -->
+        <div id="pane-live" class="pane hidden">
+          <div class="card controls-bar">
+            <label class="field grow"><span>输入设备</span>
+              <select id="live-device" class="select"></select>
+            </label>
+            <label class="field w140"><span>说的语言</span>
+              <select id="live-lang" class="select"></select>
+            </label>
+            <label class="field w160"><span>停顿断句</span>
+              <select id="live-silence" class="select">
+                <option value="0.25">0.25 秒</option>
+                <option value="0.35">0.35 秒</option>
+                <option value="0.45">0.45 秒（推荐）</option>
+                <option value="0.6">0.6 秒</option>
+                <option value="0.8">0.8 秒</option>
+                <option value="1">1 秒</option>
+                <option value="1.5">1.5 秒</option>
+              </select>
+            </label>
+            <button id="live-toggle-btn" class="btn primary lg align-end">开始监听</button>
+          </div>
+          <div id="live-list" class="card transcript-card">
+            <div class="empty-state">
+              <div class="empty-icon">〰</div>
+              <h3>把会议、访谈、视频的声音，变成双语字幕</h3>
+              <p class="muted">选好输入设备，点击「开始监听」，每说完一句稍停一下即可。</p>
+            </div>
+          </div>
+          <div class="footer-bar">
+            <span id="live-status" class="muted">选好输入设备，点「开始监听」后说话</span>
+            <div class="btn-group">
+              <button id="live-copy-btn" class="btn sm">复制全部</button>
+              <button id="live-save-btn" class="btn sm">保存记录</button>
+              <button id="live-clear-btn" class="btn sm">清空</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 文字翻译 -->
+        <div id="pane-text" class="pane hidden">
+          <div class="split">
+            <div class="card editor-card">
+              <div class="card-head">
+                <h3>原文 <span id="tr-src-count" class="hint mono"></span></h3>
+                <div class="btn-group">
+                  <button id="tr-paste-btn" class="btn sm">粘贴</button>
+                  <button id="tr-clear-btn" class="btn sm">清空</button>
+                </div>
+              </div>
+              <textarea id="tr-src" class="editor" placeholder="在这里输入或粘贴需要翻译的文字…"></textarea>
+            </div>
+            <div class="card editor-card">
+              <div class="card-head">
+                <h3 id="tr-out-title">译文</h3>
+                <button id="tr-copy-btn" class="btn sm">复制</button>
+              </div>
+              <div id="tr-out" class="editor readonly placeholder">译文会流式显示在这里…</div>
+            </div>
+          </div>
+          <div class="footer-bar">
+            <span id="tr-info" class="muted">支持中英互译及日、韩、法、德、西、俄语</span>
+            <button id="tr-run-btn" class="btn primary lg">翻译 (Ctrl+Enter)</button>
+          </div>
+        </div>
+
+        <!-- 文档校对 -->
+        <div id="pane-proofread" class="pane hidden">
+          <div class="card conn-card">
+            <div class="conn-row">
+              <span class="conn-label">校对服务</span>
+              <input id="pr-url" class="input grow" placeholder="http://192.168.1.20:8080" />
+              <input id="pr-token" class="input w180" type="password" placeholder="访问令牌（可空）" />
+              <button id="pr-check-btn" class="btn primary">连接</button>
+            </div>
+            <div class="conn-row">
+              <select id="pr-model" class="select w220"><option value="">默认模型</option></select>
+              <span id="pr-badge" class="pill-badge neutral">未连接</span>
+              <span id="pr-msg" class="muted ellipsis">填好本机或局域网 OpenAI 兼容服务地址后点连接</span>
+            </div>
+          </div>
+          <div class="split">
+            <div class="card editor-card">
+              <div class="card-head">
+                <h3 id="pr-file-title">原文</h3>
+                <div class="btn-group">
+                  <label class="btn sm file-btn">打开文件<input id="pr-file" type="file" accept=".txt,.md,.docx" hidden /></label>
+                  <button id="pr-clear-btn" class="btn sm">清空</button>
+                </div>
+              </div>
+              <textarea id="pr-src" class="editor" placeholder="粘贴文字，或打开 .txt / .md / .docx 文件…"></textarea>
+            </div>
+            <div class="card editor-card">
+              <div class="card-head">
+                <div class="row-gap">
+                  <h3>校对结果</h3>
+                  <label class="hint check-label"><input type="checkbox" id="pr-show-diff" checked /> 标出修改</label>
+                </div>
+                <div class="btn-group">
+                  <button id="pr-copy-btn" class="btn sm">复制</button>
+                  <button id="pr-docx-btn" class="btn sm">导出 DOCX</button>
+                </div>
+              </div>
+              <div id="pr-out" class="editor readonly placeholder">校对后的文本会显示在这里，红色删除、绿色新增…</div>
+            </div>
+          </div>
+          <div class="footer-bar">
+            <span id="pr-info" class="muted">🔒 文字只发给本机或局域网私网地址，外网地址一律拒绝</span>
+            <button id="pr-run-btn" class="btn primary lg">开始校对</button>
+          </div>
+        </div>
+
+        <!-- 本机模型 -->
+        <div id="pane-models" class="pane hidden">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>模型保存位置</h3>
+                <span class="hint">可选择空间充足的磁盘（如 D:\models 或 A:\models）</span>
+              </div>
+              <span id="mod-disk" class="pill-badge neutral">剩余空间 —</span>
+            </div>
+            <div class="conn-row">
+              <input id="mod-dir" class="input grow" />
+              <button id="mod-save-dir" class="btn">保存目录</button>
+              <select id="mod-quant" class="select w180">
+                <option value="q4">Hy-MT3 Q4_K_M (4.8 GB)</option>
+                <option value="q8">Hy-MT3 Q8_0 (8.1 GB)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>运行引擎 · llama.cpp & whisper.cpp</h3>
+                <span id="eng-status" class="hint">检测中…</span>
+              </div>
+              <div class="btn-group">
+                <select id="eng-backend" class="select sm-sel">
+                  <option value="vulkan">Vulkan（通用 GPU）</option>
+                  <option value="cuda">CUDA 12.4（NVIDIA）</option>
+                  <option value="cpu">CPU（无独显）</option>
+                </select>
+                <button id="eng-install-btn" class="btn primary sm">自动下载引擎</button>
+              </div>
+            </div>
+            <div id="eng-paths" class="mono small muted"></div>
+            <div id="eng-err" class="err-box hidden"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>模型清单（SHA-256 自动校验 · 支持断点续传）</h3>
+              <div class="btn-group">
+                <button id="mod-refresh-btn" class="btn sm">重新检查</button>
+                <button id="mod-dl-btn" class="btn primary sm">下载缺失模型</button>
+                <button id="mod-cancel-btn" class="btn sm hidden">取消</button>
+              </div>
+            </div>
+            <div id="mod-list" class="model-list"></div>
+            <div id="mod-prog-wrap" class="prog-wrap hidden">
+              <div class="row-between"><span id="mod-prog-line" class="small">准备下载…</span><span id="mod-prog-pct" class="mono small">0%</span></div>
+              <div class="prog-bar"><div id="mod-prog-fill" class="prog-fill"></div></div>
+            </div>
+            <div id="mod-err" class="err-box hidden"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

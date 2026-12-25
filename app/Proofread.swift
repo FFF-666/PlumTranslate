@@ -303,61 +303,89 @@ struct ProofreadPane: View {
     @State private var checked = ""   // the text the current result belongs to
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Text("校对模型").font(.headline)
-                TextField("http://192.168.1.20:8080", text: $p.url).frame(width: 220)
-                    .onSubmit { Task { await p.check() } }
-                SecureField("访问令牌（可空）", text: $p.token).frame(width: 140)
-                Picker("", selection: $p.model) {
-                    if p.models.isEmpty { Text(p.model.isEmpty ? "默认" : p.model).tag(p.model) }
-                    ForEach(p.models, id: \.self) { Text($0).tag($0) }
+        VStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Text("校对服务").font(.system(size: 12.5, weight: .semibold))
+                    TextField("http://192.168.1.20:8080", text: $p.url)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { Task { await p.check() } }
+                        .frame(maxWidth: .infinity)
+                    SecureField("访问令牌（可空）", text: $p.token)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 155)
+                    Button(p.checking ? "连接中…" : "连接") { Task { await p.check() } }
+                        .buttonStyle(.borderedProminent)
+                        .tint(plum)
+                        .disabled(p.checking)
                 }
-                .labelsHidden().frame(width: 170)
-                Button(p.checking ? "连接中…" : "连接") { Task { await p.check() } }.disabled(p.checking)
-                Circle().fill(p.ok ? .green : .red).frame(width: 8, height: 8)
-                Text(p.message).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                Spacer()
-            }
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(fileName.isEmpty ? "原文" : "原文 · \(fileName)").font(.headline).lineLimit(1)
-                        Spacer()
-                        Button("打开文件…") { open() }
-                        Button("粘贴") { source = NSPasteboard.general.string(forType: .string) ?? source; fileName = "" }
-                        Button("清空") { source = ""; result = ""; info = ""; fileName = "" }
+                HStack(spacing: 10) {
+                    Picker("模型", selection: $p.model) {
+                        if p.models.isEmpty { Text(p.model.isEmpty ? "默认模型" : p.model).tag(p.model) }
+                        ForEach(p.models, id: \.self) { Text($0).tag($0) }
                     }
-                    TextEditor(text: $source).font(.system(size: 14)).scrollContentBackground(.hidden).padding(6)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.25)))
+                    .labelsHidden()
+                    .frame(width: 200)
+                    StatusPill(text: p.ok ? "已连接" : "未连接", color: p.ok ? .green : .secondary)
+                    Text(p.message)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer()
                 }
-                VStack(alignment: .leading, spacing: 6) {
+            }
+            .plumCard(padding: 14, radius: 14)
+
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("校对结果").font(.headline)
-                        Toggle("标出修改", isOn: $showMarks).toggleStyle(.checkbox)
+                        Text(fileName.isEmpty ? "原文" : "原文 · \(fileName)")
+                            .font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
                         Spacer()
-                        Button("复制结果") {
+                        Button("打开文件…") { open() }.controlSize(.small)
+                        Button("粘贴") { source = NSPasteboard.general.string(forType: .string) ?? source; fileName = "" }.controlSize(.small)
+                        Button("清空") { source = ""; result = ""; info = ""; fileName = "" }.controlSize(.small)
+                    }
+                    TextEditor(text: $source)
+                        .font(.system(size: 14))
+                        .lineSpacing(4)
+                        .scrollContentBackground(.hidden)
+                        .plumWell(padding: 10, radius: 10)
+                }
+                .plumCard(padding: 14, radius: 14)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("校对结果").font(.system(size: 13.5, weight: .semibold))
+                        Toggle("标出修改", isOn: $showMarks).toggleStyle(.checkbox).font(.system(size: 11.5))
+                        Spacer()
+                        Button("复制") {
                             NSPasteboard.general.clearContents(); NSPasteboard.general.setString(result, forType: .string)
-                        }.disabled(result.isEmpty)
-                        Button("另存为…") { save() }.disabled(result.isEmpty)
+                        }.controlSize(.small).disabled(result.isEmpty)
+                        Button("另存为…") { save() }.controlSize(.small).disabled(result.isEmpty)
                     }
                     ScrollView {
                         Group {
                             if showMarks, job == nil, !result.isEmpty { Text(diff(checked, result).marked) }
-                            else { Text(result) }
+                            else {
+                                Text(result.isEmpty ? "校对后的文本会显示在这里，红色删除、绿色新增…" : result)
+                                    .foregroundStyle(result.isEmpty ? .tertiary : .primary)
+                            }
                         }
-                        .font(.system(size: 14)).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                        .font(.system(size: 14))
+                        .lineSpacing(4)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.25)))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .plumWell(padding: 12, radius: 10)
                 }
+                .plumCard(padding: 14, radius: 14)
             }
-            HStack {
+            HStack(spacing: 8) {
                 Image(systemName: "lock.shield").foregroundStyle(.secondary)
-                Text(info.isEmpty ? "文字只发给上面这个本机 / 局域网地址，不会上传到任何外网服务器" : info)
-                    .font(.caption).foregroundStyle(.secondary)
+                Text(info.isEmpty ? "文字只发给本机或局域网私网地址，外网地址一律拒绝" : info)
+                    .font(.system(size: 11.5)).foregroundStyle(.secondary)
                 Spacer()
                 if job != nil {
                     Button("停止") { job?.cancel(); job = nil }.keyboardShortcut(".", modifiers: .command)
@@ -365,6 +393,7 @@ struct ProofreadPane: View {
                     Button("开始校对  ⌘↩") { run() }
                         .keyboardShortcut(.return, modifiers: .command)
                         .buttonStyle(.borderedProminent).tint(plum)
+                        .controlSize(.large)
                         .disabled(source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }

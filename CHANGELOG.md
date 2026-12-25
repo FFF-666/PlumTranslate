@@ -1,7 +1,15 @@
 # 版本记录
 
+## 2.5.0 — 2026-12-25 · 语音输入优先 + 界面重设计 + 权限检测 + Windows 版
+- 更名：梅花翻译 → 梅花转译。App 名、窗口标题、提示文字、LICENSE、README 一起改；bundle id（`local.plum.translate`）和 `~/Library` 下的路径不变
+- **macOS 界面全面重做**：原生半透明侧栏、分层深/浅色主题、统一字体与卡片间距、2×2 偏好设置网格、两行式文档校对连接栏、统一模型大小展示（4.8 / 8.1 GB / 547 MB）
+- **macOS 权限检测与申请修复**：侧栏底部新增系统权限状态指示，首页权限卡片同时检查「辅助功能」与「麦克风」，实时自动刷新；支持一键请求授权并打开系统设置、在访达中显示 App（便于手动拖入）、以及「重置旧记录」（`tccutil reset Accessibility local.plum.translate`）
+- **新增 Windows 10/11 (x64) 版本（`windows/`）**：Go + Win32 原生能力（`winmm` 16 kHz 录音、`RegisterHotKey` `Ctrl+Alt+D`、`SendInput` 跨应用粘贴、`LCMapStringEx` 繁转简、凭据管理器、系统托盘、`GlobalMemoryStatusEx` 内存检测、纯 Go `.docx` 读写），支持自定义模型保存盘符、断点续传 + SHA-256 校验，以及一键从官方 GitHub Release 下载 `llama.cpp`（Vulkan / CUDA 12.4 / CPU）与 `whisper.cpp`
+- 打包与测试修复：修复 `tests/segmenter/run.sh` 切片标记；`deploy/make-pkg.sh` 改写为仅含文件名的 `.sha256` 清单并清理扩展属性；`deploy/setup.sh` 与 `ModelSetup.swift` 改用 `whisper.cpp`；`ModelSetup` 下载进度节流并在已有 Q8 时正确展示状态
+- 新增 `docs/本地模型部署与封装.md`；已同步发布至公开库 `FFF-666/PlumTranslate`
+
 ## 2026-12-20 — 公开源码
-- 源码公开在 GitHub，按[梅花翻译 非商业源码共享许可 1.0](LICENSE)提供：可以免费使用、修改、分享，不能商用
+- 源码公开在 GitHub，按[梅花转译 非商业源码共享许可 1.0](LICENSE)提供：可以免费使用、修改、分享，不能商用
 - 命令行工具不再默认连接固定的局域网地址：只有设置了 `FY_MINI` 才会把翻译发给那台机器，否则只用本机
 - `cli/README.md` 补上安装步骤
 

@@ -29,4 +29,4 @@ P=$(openssl rand -hex 12)
 LEGACY=$(openssl version | grep -q "^OpenSSL 3" && echo -legacy || true)
 openssl pkcs12 -export $LEGACY -inkey $W/key.pem -in $W/cert.pem -name "$NAME" -out $W/cs.p12 -passout pass:$P
 security import $W/cs.p12 -k ~/Library/Keychains/login.keychain-db -P $P -T /usr/bin/codesign
-echo "已建好签名证书：$NAME。重新运行 app/build.sh，然后在「辅助功能」里重新打开一次梅花翻译，以后就不用再开了。"
+echo "已建好签名证书：$NAME。重新运行 app/build.sh，然后在「辅助功能」里重新打开一次梅花转译，以后就不用再开了。"

@@ -37,8 +37,8 @@ fetch() {  # fetch <url> <dest> <sha256>
   echo "✓ 校验通过：${dest:t}"
 }
 
-echo "== 1/3 安装 llama.cpp、whisper-cpp"
-HOMEBREW_NO_AUTO_UPDATE=1 brew install llama.cpp whisper-cpp
+echo "== 1/3 安装 llama.cpp、whisper.cpp"
+HOMEBREW_NO_AUTO_UPDATE=1 brew install llama.cpp whisper.cpp
 # Qwen3-ASR needs llama.cpp 1.2.0 or newer
 if ! printf '1.2.0\n%s\n' "$(brew list --versions llama.cpp | awk '{print $2}')" | sort -V -C; then
   HOMEBREW_NO_AUTO_UPDATE=1 brew upgrade llama.cpp
@@ -50,7 +50,7 @@ fetch $MIRROR/ggerganov/whisper.cpp/resolve/main/$WH_FILE ~/models/whisper/$WH_F
 fetch $MIRROR/$ASR_REPO/resolve/main/$ASR_FILE ~/models/qwen3-asr/$ASR_FILE $ASR_SHA
 fetch $MIRROR/$ASR_REPO/resolve/main/$ASR_MM ~/models/qwen3-asr/$ASR_MM $ASR_MM_SHA
 
-echo "== 3/3 编译并安装 梅花翻译.app"
+echo "== 3/3 编译并安装 梅花转译.app"
 $REPO_DIR/deploy/signing-cert.sh   # fixed signature: the Accessibility grant survives rebuilds
 $REPO_DIR/app/build.sh
-echo "完成。双击「应用程序」里的「梅花翻译」即可使用。语音输入要在「系统设置 → 隐私与安全性 → 辅助功能」里打开梅花翻译。"
+echo "完成。双击「应用程序」里的「梅花转译」即可使用。语音输入要在「系统设置 → 隐私与安全性 → 辅助功能」里打开梅花转译。"

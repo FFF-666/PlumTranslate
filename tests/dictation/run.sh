@@ -25,6 +25,7 @@ head = '''import Foundation
 import AVFoundation
 import AppKit
 import Carbon.HIToolbox
+import Combine
 enum Config {
     static let home = FileManager.default.homeDirectoryForCurrentUser.path
     static let whisperServer = "/opt/homebrew/bin/whisper-server"

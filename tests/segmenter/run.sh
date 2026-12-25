@@ -22,7 +22,7 @@ afconvert -f WAVE -d LEI16@16000 -c 1 $W/bg.aiff $W/bg.wav
 python3 - "$W" <<'P'
 import sys
 s = open('../../app/main.swift').read()
-seg = s[s.index('/// Splits 16 kHz mono audio'):s.index('/// whisper-server kept in memory')]
+seg = s[s.index('/// Splits 16 kHz mono audio'):s.index('struct PlumError:')]
 open(sys.argv[1] + '/harness.swift', 'w').write('import Foundation\nimport AVFoundation\nfunc debugLog(_ s: String) {}\n' + seg + open('driver.swift').read())
 P
 swiftc -O $W/harness.swift -o $W/harness 2>&1 | grep -E "error" || true

@@ -2,15 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>梅花翻译</string>
-  <key>CFBundleDisplayName</key><string>梅花翻译</string>
+  <key>CFBundleName</key><string>梅花转译</string>
+  <key>CFBundleDisplayName</key><string>梅花转译</string>
   <key>CFBundleIdentifier</key><string>local.plum.translate</string>
   <key>CFBundleExecutable</key><string>PlumTranslate</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>2.4.0</string>
-  <key>CFBundleVersion</key><string>7</string>
-  <key>NSMicrophoneUsageDescription</key><string>梅花翻译需要用麦克风做实时语音翻译和语音输入，声音只在本机处理，不会上传。</string>
+  <key>CFBundleShortVersionString</key><string>2.5.0</string>
+  <key>CFBundleVersion</key><string>8</string>
+  <key>NSMicrophoneUsageDescription</key><string>梅花转译需要用麦克风做实时语音翻译和语音输入，声音只在本机处理，不会上传。</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSLocalNetworkUsageDescription</key><string>文档校对会把文字发给你自己局域网里的大模型（例如雷雳网桥连着的 Windows 电脑），不会发到外网。</string>

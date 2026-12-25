@@ -1,4 +1,4 @@
-"""Four candidate icons for 梅花翻译, as SVG on a 1024 canvas (macOS icon grid: 824 squircle at 100)."""
+"""Four candidate icons for 梅花转译, as SVG on a 1024 canvas (macOS icon grid: 824 squircle at 100)."""
 import math, os
 
 OUT = os.path.dirname(os.path.abspath(__file__))

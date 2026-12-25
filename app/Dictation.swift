@@ -227,7 +227,8 @@ final class Dictation: ObservableObject {
     func start() {
         guard !running else { return }
         if !Inserter.trusted(ask: true) {
-            status = "第一次使用要允许「辅助功能」：系统设置 → 隐私与安全性 → 辅助功能 → 打开「梅花翻译」，然后再点一次"
+            status = "需要「辅助功能」权限：已请求弹窗；请在系统设置 → 隐私与安全性 → 辅助功能 中打开「梅花转译」"
+            Inserter.openAccessibilitySettings()
             return
         }
         Live.shared.stop()  // one capture at a time
@@ -490,7 +491,7 @@ struct DictationView: View {
                     .disabled(d.recent.isEmpty)
                     Button("打开主窗口") {
                         NSApp.activate(ignoringOtherApps: true)
-                        NSApp.windows.first { $0.title == "梅花翻译" }?.makeKeyAndOrderFront(nil)
+                        NSApp.windows.first { $0.title == "梅花转译" }?.makeKeyAndOrderFront(nil)
                     }
                     Button("关闭悬浮窗") { DictationPanel.shared.hide() }
                 } label: {

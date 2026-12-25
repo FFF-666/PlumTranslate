@@ -1,4 +1,4 @@
-// 梅花翻译 — local text translation, live speech translation, dictation into any app,
+// 梅花转译 — local text translation, live speech translation, dictation into any app,
 // and proofreading on a LAN model.
 // Text: llama-server + Tencent Hy-MT3-7B (Q8 if present, else Q4), loaded on first use and unloaded
 //       when idle. Speech: own capture + sentence detection → Qwen3-ASR-1.7B on llama-server (or
@@ -30,7 +30,7 @@ enum Config {
     }
     static let logDir = home + "/Library/Logs/PlumTranslate"
     static let pidFile = logDir + "/server.pid"
-    static let recordDir = home + "/Documents/梅花翻译记录"
+    static let recordDir = home + "/Documents/梅花转译记录"
     static let ownPort = 18080
     /// Ports where a Hy-MT3 server may already be running (8081 = the `mt` command on the Air).
     static let knownPorts = [18080, 8081]
@@ -463,15 +463,15 @@ enum ASRChoice: String, CaseIterable, Identifiable {
 /// The speech recogniser: Qwen3-ASR on llama-server or Whisper on whisper-server, kept in memory
 /// while in use, started on first use, unloaded when idle.
 @MainActor
-final class Speech {
+final class Speech: ObservableObject {
     static let shared = Speech()
     enum Backend { case qwen, whisper }
     private var process: Process?
-    private(set) var ready = false
+    @Published private(set) var ready = false
     /// The model that is loaded now (nil = none).
-    private(set) var backend: Backend?
+    @Published private(set) var backend: Backend?
     /// Why 「自动」 fell back to Whisper, shown once in the status line.
-    private(set) var note: String?
+    @Published private(set) var note: String?
     var base: String { "http://127.0.0.1:\(backend == .qwen ? Config.asrPort : Config.whisperPort)" }
     var label: String { backend == .qwen ? "Qwen3-ASR" : "Whisper" }
 
@@ -777,7 +777,7 @@ final class MicCapture {
 /// Ask for the microphone if needed, then run `go`; `denied` gets a message otherwise.
 @MainActor
 func withMicrophone(_ go: @escaping @MainActor () -> Void, denied: @escaping @MainActor (String) -> Void) {
-    let msg = "没有麦克风权限：到「系统设置 → 隐私与安全性 → 麦克风」打开「梅花翻译」"
+    let msg = "没有麦克风权限：到「系统设置 → 隐私与安全性 → 麦克风」打开「梅花转译」"
     if MicCapture.testFile != nil { go(); return }
     switch AVCaptureDevice.authorizationStatus(for: .audio) {
     case .authorized: go()
@@ -985,271 +985,7 @@ final class Live: ObservableObject {
     }
 }
 
-// MARK: - Views
-
-let plum = Color(red: 0.80, green: 0.22, blue: 0.36)
-
-struct ContentView: View {
-    @ObservedObject var engine = Engine.shared
-    @State private var mode = 0
-    @State private var targetID = "auto"
-
-    var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                Picker("", selection: $mode) {
-                    Text("文字翻译").tag(0)
-                    Text("实时语音").tag(1)
-                    Text("文档校对").tag(2)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 280)
-                statusView
-                Spacer()
-                Button { DictationPanel.shared.toggle() } label: {
-                    Label("语音输入悬浮窗", systemImage: "mic.badge.plus")
-                }
-                .help("打开一个总在最前面的小窗：对着话筒说话，文字直接输入到 Pages、Word 等正在编辑的文档里（快捷键 ⌃⌥D）")
-                if mode != 2 {
-                    Picker("译为", selection: $targetID) {
-                        Text("自动（中⇄英）").tag("auto")
-                        Divider()
-                        ForEach(languages) { Text($0.zh).tag($0.id) }
-                    }
-                    .frame(width: 190)
-                    .onChange(of: targetID) { Live.shared.setTarget($0) }
-                }
-            }
-            if case .failed(let msg) = engine.state { failureBar(msg) }
-            switch mode {
-            case 0: TextPane(targetID: targetID)
-            case 1: LivePane(targetID: targetID)
-            default: ProofreadPane()
-            }
-        }
-        .padding(14)
-        .frame(minWidth: 900, minHeight: 560)
-    }
-
-    @ViewBuilder private var statusView: some View {
-        switch engine.state {
-        case .idle:
-            HStack(spacing: 6) {
-                Circle().fill(.gray).frame(width: 8, height: 8)
-                Text("翻译模型未加载").foregroundStyle(.secondary).lineLimit(1).fixedSize()
-                Button("现在加载") { engine.start() }.controlSize(.small)
-            }
-            .help("用到时自动加载。为了省内存，打开 App 时不加载翻译模型（Q8 约 9 GB、Q4 约 5 GB），闲置 10 分钟后自动卸载")
-        case .starting:
-            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("模型加载中…") }
-        case .ready:
-            HStack(spacing: 6) {
-                Circle().fill(.green).frame(width: 8, height: 8)
-                Text("就绪 · \(engine.label)").foregroundStyle(.secondary)
-            }
-        case .failed:
-            HStack(spacing: 6) {
-                Circle().fill(.red).frame(width: 8, height: 8)
-                Text(engine.lowMemory ? "内存不够，没加载" : "翻译模型没加载").foregroundStyle(.secondary)
-                    .lineLimit(1).fixedSize()
-            }
-        }
-    }
-
-    /// The full reason under the toolbar, where it has room, with what can be done about it.
-    private func failureBar(_ msg: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            Text(msg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            Button("重试") { engine.start() }
-            if engine.lowMemory {
-                Button("仍然加载") { engine.start(force: true) }
-                    .help("内存紧张时强行加载可能让整台 Mac 卡住，建议先关掉其他大程序")
-            }
-        }
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Color.orange.opacity(0.12)))
-    }
-}
-
-struct TextPane: View {
-    @ObservedObject var engine = Engine.shared
-    let targetID: String
-    @State private var source = ""
-    @State private var output = ""
-    @State private var job: Task<Void, Never>?
-    @State private var info = ""
-
-    var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                box(title: "原文", text: $source) {
-                    Button("粘贴") { source = NSPasteboard.general.string(forType: .string) ?? source }
-                    Button("清空") { source = ""; output = ""; info = "" }
-                }
-                box(title: "译文 · \(resolveTarget(targetID, for: source).zh)", text: $output) {
-                    Button("复制") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(output, forType: .string)
-                    }.disabled(output.isEmpty)
-                }
-            }
-            HStack {
-                Text(info).font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                if job != nil {
-                    Button("停止") { job?.cancel(); job = nil }
-                        .keyboardShortcut(".", modifiers: .command)
-                } else {
-                    Button("翻译  ⌘↩") { translate() }
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .buttonStyle(.borderedProminent)
-                        .tint(plum)
-                        .disabled(engine.state == .starting || source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-        }
-    }
-
-    private func box<B: View>(title: String, text: Binding<String>, @ViewBuilder buttons: () -> B) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack { Text(title).font(.headline); Spacer(); buttons() }
-            TextEditor(text: text)
-                .font(.system(size: 15))
-                .scrollContentBackground(.hidden)
-                .padding(6)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.25)))
-        }
-    }
-
-    private func translate() {
-        let text = source
-        let target = resolveTarget(targetID, for: text)
-        output = ""
-        info = "翻译中…"
-        let started = Date()
-        job = Task { @MainActor in
-            if engine.state != .ready { info = "正在加载翻译模型…" }
-            guard await engine.ensureReady() else {
-                if case .failed(let m) = engine.state { info = m }
-                job = nil; return
-            }
-            info = "翻译中…"
-            do {
-                for try await piece in streamTranslation(text, target: target, base: engine.base) {
-                    output += piece
-                }
-                output = output.trimmingCharacters(in: .whitespacesAndNewlines)
-                info = String(format: "用时 %.1f 秒", Date().timeIntervalSince(started))
-            } catch {
-                info = Task.isCancelled ? "已停止" : "出错：\(error.localizedDescription)"
-            }
-            job = nil
-        }
-    }
-}
-
-/// Pause lengths (seconds) that end a sentence.
-let pauseSteps: [Double] = [0.25, 0.3, 0.35, 0.45, 0.6, 0.8, 1.0, 1.5]
-
-struct LivePane: View {
-    @ObservedObject var live = Live.shared
-    @ObservedObject var engine = Engine.shared
-    let targetID: String
-    @State private var device = -1
-    @State private var spoken = "auto"
-    @AppStorage("endSilence") private var endSilence = 0.45   // remembered between launches
-    @State private var note = ""
-
-    var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                Picker("输入", selection: $device) {
-                    Text("系统默认输入").tag(-1)
-                    ForEach(live.devices, id: \.id) { Text($0.name).tag($0.id) }
-                }
-                .frame(width: 250)
-                .disabled(live.running)
-                Picker("说的语言", selection: $spoken) {
-                    ForEach(spokenLanguages, id: \.0) { Text($0.1).tag($0.0) }
-                }
-                .frame(width: 170)
-                .disabled(live.running)
-                Picker("停顿多久算一句", selection: $endSilence) {
-                    ForEach(pauseSteps, id: \.self) { s in
-                        Text(String(format: "%.2g 秒", s) + (s == 0.45 ? "（推荐）" : s <= 0.3 ? "（最快，可能断半句）" : s >= 1.0 ? "（适合慢慢说）" : ""))
-                            .tag(s)
-                    }
-                }
-                .frame(width: 290)
-                .help("说完话后停顿多久就当作一句话结束、马上翻译。越短越快，但说话中间停顿时可能把一句话切成两半。")
-                .onChange(of: endSilence) { live.setSensitivity($0) }
-                Spacer()
-                if live.running {
-                    Button { live.stop() } label: { Label("停止", systemImage: "stop.fill") }
-                        .buttonStyle(.borderedProminent).tint(.gray)
-                } else {
-                    Button { live.start(device: device, spoken: spoken, target: targetID, endSilence: endSilence) } label: {
-                        Label("开始", systemImage: "mic.fill")
-                    }
-                    .buttonStyle(.borderedProminent).tint(plum)
-                }
-            }
-
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
-                        ForEach(live.entries) { e in
-                            VStack(alignment: .leading, spacing: 4) {
-                                if e.partial {
-                                    Text(e.source.isEmpty ? "正在听…" : e.source)
-                                        .font(.system(size: 14)).italic().foregroundStyle(.tertiary)
-                                } else {
-                                    Text(e.source).font(.system(size: 14)).foregroundStyle(.secondary)
-                                    Text(e.translation.isEmpty ? "…" : e.translation)
-                                        .font(.system(size: 18, weight: .medium))
-                                    if !e.timing.isEmpty {
-                                        Text(e.timing).font(.system(size: 11)).foregroundStyle(.tertiary)
-                                    }
-                                }
-                            }
-                            .textSelection(.enabled)
-                            .id(e.id)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                }
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.25)))
-                .onChange(of: (live.entries.last?.translation ?? "") + (live.entries.last?.source ?? "")) { _ in
-                    if let last = live.entries.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
-                }
-            }
-
-            HStack {
-                if live.running { Circle().fill(.red).frame(width: 8, height: 8) }
-                Text(note.isEmpty ? live.status : note).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                Spacer()
-                Button("复制全部") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(live.transcript, forType: .string)
-                }.disabled(live.entries.isEmpty)
-                Button("保存记录") {
-                    if let p = live.save() { note = "已保存：\(p)" }
-                }.disabled(live.entries.isEmpty)
-                Button("清空") { live.entries.removeAll(); note = "" }.disabled(live.entries.isEmpty)
-            }
-        }
-        .onAppear {
-            live.setTarget(targetID)
-            live.loadDevices()
-        }
-    }
-}
+// MARK: - Views（主窗口界面在 app/Views.swift）
 
 // MARK: - App
 
@@ -1314,7 +1050,7 @@ struct PlumTranslateApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
 
     var body: some Scene {
-        Window("梅花翻译", id: "main") {
+        Window("梅花转译", id: "main") {
             ContentView()
         }
         .windowResizability(.contentMinSize)
