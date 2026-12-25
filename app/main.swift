@@ -467,6 +467,7 @@ final class Speech: ObservableObject {
     static let shared = Speech()
     enum Backend { case qwen, whisper }
     private var process: Process?
+    private var loadingTask: Task<String?, Never>?
     @Published private(set) var ready = false
     /// The model that is loaded now (nil = none).
     @Published private(set) var backend: Backend?
@@ -491,7 +492,8 @@ final class Speech: ObservableObject {
         case .auto:
             guard Config.asrInstalled else { note = nil; return .success(.whisper) }
             let free = availableMemoryGB()
-            if qwenUp || free >= 3.5 + alsoNeedGB { note = nil; return .success(.qwen) }
+            let need = alsoNeedGB > 0 ? 2.5 + alsoNeedGB : 1.5
+            if qwenUp || free >= need { note = nil; return .success(.qwen) }
             note = alsoNeedGB > 0
                 ? String(format: "内存约 %.1f GB，放不下 Qwen3-ASR 和翻译模型，这次用 Whisper 识别", free)
                 : String(format: "内存紧张（约 %.1f GB 可用），这次用 Whisper 识别", free)
@@ -501,6 +503,7 @@ final class Speech: ObservableObject {
 
     func ensure(alsoNeedGB: Double = 0) async -> String? {
         lastUsed = Date()
+        if let pending = loadingTask { return await pending.value }
         let want: Backend
         switch await wanted(alsoNeedGB: alsoNeedGB) {
         case .failure(let e): return e.message
@@ -508,7 +511,13 @@ final class Speech: ObservableObject {
         }
         if ready, backend == want { return nil }
         if ready { stop() }  // the choice changed: swap models
-        return want == .qwen ? await startQwen() : await startWhisper()
+        let task = Task<String?, Never> { @MainActor in
+            want == .qwen ? await self.startQwen() : await self.startWhisper()
+        }
+        loadingTask = task
+        let err = await task.value
+        loadingTask = nil
+        return err
     }
 
     private func startQwen() async -> String? {
@@ -517,7 +526,7 @@ final class Speech: ObservableObject {
         backend = .qwen
         if !(await alive(Config.asrPort, path: "/health")) {
             let free = availableMemoryGB()
-            if free < 3.5 { backend = nil; return String(format: "内存不够：现在约 %.1f GB 可用，Qwen3-ASR 要约 3.5 GB。先关掉占内存的程序，或在「…」菜单里改用 Whisper", free) }
+            if free < 1.2 { backend = nil; return String(format: "内存不够：现在约 %.1f GB 可用，Qwen3-ASR 至少需要 1.2 GB 余量。先关掉占内存的程序，或在「…」菜单里改用 Whisper", free) }
             // Short context and batches: a sentence is at most ~30 s of audio; this keeps it at ~3 GB.
             let err = launch(Config.llamaServer, log: "qwen-asr.log", args: [
                 "-m", Config.asrModel, "--mmproj", Config.asrProjector, "--host", "127.0.0.1", "--port", String(Config.asrPort),
@@ -1032,7 +1041,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DictationPanel.shared.show()
             Dictation.shared.toggle()
         }
-        if UserDefaults.standard.bool(forKey: "openDictationPanel") { DictationPanel.shared.show() }
+        let openPill = UserDefaults.standard.object(forKey: "openDictationPanel") as? Bool ?? true
+        if openPill { DictationPanel.shared.show() }
+    }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        DictationPanel.shared.showMainWindow()
+        return true
     }
     func applicationWillTerminate(_ notification: Notification) {
         Dictation.shared.stop()

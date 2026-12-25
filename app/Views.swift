@@ -457,7 +457,7 @@ struct DictationPane: View {
 
     private var hero: some View {
         HStack(alignment: .center, spacing: 20) {
-            Button { d.toggle() } label: {
+            Button { d.running ? d.stop() : panel.enterFloatingMode() } label: {
                 ZStack {
                     Circle()
                         .stroke(plum.opacity(d.running ? 0.38 : 0.16), lineWidth: 2)
@@ -492,9 +492,7 @@ struct DictationPane: View {
                 }
                 Text(d.running
                      ? "说完一句稍停一下，文字会直接落在光标处。"
-                     : (panel.isVisible
-                        ? "悬浮小条已在右上角：切到目标应用点一下输入框，再点小条麦克风即可直接说话。"
-                        : "把光标放进 Pages、Word、浏览器或聊天框，按 ⌃⌥D 或点开始说话，文字直接输入到光标处。"))
+                     : "点「开始说话」后主窗口会自动收起，右上角出现悬浮小条；去目标输入框点一下，再点小条麦克风即可说话。")
                     .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -507,7 +505,7 @@ struct DictationPane: View {
             Spacer(minLength: 10)
 
             VStack(alignment: .trailing, spacing: 8) {
-                Button { d.toggle() } label: {
+                Button { d.running ? d.stop() : panel.enterFloatingMode() } label: {
                     Label(d.running ? "停止输入" : "开始说话", systemImage: d.running ? "stop.fill" : "mic.fill")
                         .font(.system(size: 13, weight: .semibold))
                         .frame(minWidth: 112)

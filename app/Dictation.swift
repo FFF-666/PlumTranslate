@@ -203,7 +203,7 @@ final class Dictation: ObservableObject {
     }
 
     @Published var running = false
-    @Published var status = "点左侧麦克风（⌃⌥D）直接说话" { didSet { debugLog("dictation: \(status)") } }
+    @Published var status = "点一下目标输入框，再点麦克风说话" { didSet { debugLog("dictation: \(status)") } }
     @Published var level: Float = 0
     @Published var recent: [String] = []
     @Published var targetApp = ""
@@ -416,6 +416,27 @@ final class DictationPanel: NSObject, ObservableObject {
 
     func toggle() { isVisible ? hide() : show() }
 
+    /// Called from the main window's 「开始说话」: show the top-right floating pill, tuck away the
+    /// main window so the user can click their target text box and tap the pill's mic, and pre-warm
+    /// Qwen3-ASR in the background so recognition starts promptly.
+    func enterFloatingMode() {
+        show()
+        for w in NSApp.windows where w !== panel && w.isVisible {
+            w.orderOut(nil)
+        }
+        if Inserter.trusted(ask: false) {
+            Task { _ = await Speech.shared.ensure() }
+        }
+    }
+
+    func showMainWindow() {
+        NSApp.activate(ignoringOtherApps: true)
+        if let main = NSApp.windows.first(where: { $0 !== panel && $0.title == "梅花转译" })
+            ?? NSApp.windows.first(where: { $0 !== panel }) {
+            main.makeKeyAndOrderFront(nil)
+        }
+    }
+
     func show() {
         if panel == nil {
             let p = FloatingPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 56),
@@ -532,8 +553,7 @@ struct DictationView: View {
                     }
                     .disabled(d.recent.isEmpty)
                     Button("打开主窗口") {
-                        NSApp.activate(ignoringOtherApps: true)
-                        NSApp.windows.first { $0.title == "梅花转译" }?.makeKeyAndOrderFront(nil)
+                        DictationPanel.shared.showMainWindow()
                     }
                     Button("关闭悬浮窗") { DictationPanel.shared.hide() }
                 } label: {
